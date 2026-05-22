@@ -166,6 +166,26 @@ def cancel_booking_endpoint(booking_id: int, db: Session = Depends(get_db)):
     return booking.cancel_booking(db, booking_id)
 
 
+@app.get("/modify/calculate/{booking_id}/{new_flight_id}", response_model=Union[dict, ErrorResponse], tags=["Bookings"])
+def calculate_modification_charges_endpoint(booking_id: int, new_flight_id: int, db: Session = Depends(get_db)):
+    """Calculate modification charges for changing a booking to a different flight.
+    
+    Shows the user the charges before they confirm the modification.
+    Returns charge details including modification fee (10% of new ticket) and price difference.
+    """
+    return booking.calculate_modification_charges(db, booking_id, new_flight_id)
+
+
+@app.post("/modify/{booking_id}/{new_flight_id}", response_model=Union[dict, ErrorResponse], tags=["Bookings"])
+def modify_booking_endpoint(booking_id: int, new_flight_id: int, db: Session = Depends(get_db)):
+    """Modify an existing booking to a different flight/date.
+    
+    This should be called after calculate_modification_charges and user confirmation.
+    Cancels the old booking, creates a new booking, and returns modification details.
+    """
+    return booking.modify_booking(db, booking_id, new_flight_id)
+
+
 @app.post("/register", response_model=Union[UserOut, ErrorResponse], tags=["Users"])
 def register_user_endpoint(request: UserRegistration, db: Session = Depends(get_db)):
     """Register a new user with a name and unique email."""

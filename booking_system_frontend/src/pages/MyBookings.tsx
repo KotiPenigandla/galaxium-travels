@@ -3,7 +3,15 @@ import { useNavigate } from 'react-router-dom';
 import type { Booking, Flight } from '../types';
 import { LoadingSpinner, Modal, Button } from '../components/common';
 import { BookingCard } from '../components/bookings/BookingCard';
-import { getUserBookings, getFlights, cancelBooking, isErrorResponse } from '../services/api';
+import { ModifyBookingModal } from '../components/bookings/ModifyBookingModal';
+import {
+  getUserBookings,
+  getFlights,
+  cancelBooking,
+  calculateModificationCharges,
+  modifyBooking,
+  isErrorResponse
+} from '../services/api';
 import { useUser } from '../hooks/useUser';
 import { AlertCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -18,6 +26,13 @@ export const MyBookings = () => {
   const [cancellingId, setCancellingId] = useState<number | null>(null);
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [bookingToCancel, setBookingToCancel] = useState<number | null>(null);
+  
+  // Modify booking states
+  const [showModifyModal, setShowModifyModal] = useState(false);
+  const [bookingToModify, setBookingToModify] = useState<Booking | null>(null);
+  const [modificationCharges, setModificationCharges] = useState<any>(null);
+  const [isCalculatingCharges, setIsCalculatingCharges] = useState(false);
+  const [isModifying, setIsModifying] = useState(false);
 
   useEffect(() => {
     if (!user) {
@@ -72,6 +87,67 @@ export const MyBookings = () => {
     } finally {
       setCancellingId(null);
       setBookingToCancel(null);
+    }
+  };
+
+  const handleModifyClick = (bookingId: number) => {
+    const booking = bookings.find((b) => b.booking_id === bookingId);
+    if (booking) {
+      setBookingToModify(booking);
+      setShowModifyModal(true);
+      setModificationCharges(null);
+    }
+  };
+
+  const handleCalculateCharges = async (newFlightId: number) => {
+    if (!bookingToModify) return;
+
+    setIsCalculatingCharges(true);
+    try {
+      const charges = await calculateModificationCharges(bookingToModify.booking_id, newFlightId);
+      
+      if (isErrorResponse(charges)) {
+        toast.error(charges.details || charges.error);
+        setModificationCharges(null);
+        return;
+      }
+      
+      setModificationCharges(charges);
+    } catch (error: any) {
+      toast.error(error.details || error.error || 'Failed to calculate charges');
+      setModificationCharges(null);
+    } finally {
+      setIsCalculatingCharges(false);
+    }
+  };
+
+  const handleConfirmModify = async (newFlightId: number) => {
+    if (!bookingToModify) return;
+
+    // Calculate charges first if not already calculated
+    if (!modificationCharges) {
+      await handleCalculateCharges(newFlightId);
+      return;
+    }
+
+    setIsModifying(true);
+    try {
+      const result = await modifyBooking(bookingToModify.booking_id, newFlightId);
+      
+      if (isErrorResponse(result)) {
+        toast.error(result.details || result.error);
+        return;
+      }
+
+      toast.success(result.message || 'Booking modified successfully!');
+      setShowModifyModal(false);
+      setBookingToModify(null);
+      setModificationCharges(null);
+      loadData(); // Reload bookings
+    } catch (error: any) {
+      toast.error(error.details || error.error || 'Failed to modify booking');
+    } finally {
+      setIsModifying(false);
     }
   };
 
@@ -140,6 +216,7 @@ export const MyBookings = () => {
                     booking={booking}
                     flight={getFlightForBooking(booking)}
                     onCancel={handleCancelClick}
+                    onModify={handleModifyClick}
                     isCancelling={cancellingId === booking.booking_id}
                   />
                 ))}
@@ -201,6 +278,25 @@ export const MyBookings = () => {
           </div>
         </div>
       </Modal>
+
+      {/* Modify Booking Modal */}
+      {bookingToModify && (
+        <ModifyBookingModal
+          isOpen={showModifyModal}
+          onClose={() => {
+            setShowModifyModal(false);
+            setBookingToModify(null);
+            setModificationCharges(null);
+          }}
+          booking={bookingToModify}
+          currentFlight={getFlightForBooking(bookingToModify)!}
+          availableFlights={flights}
+          onConfirmModify={handleConfirmModify}
+          modificationCharges={modificationCharges}
+          isCalculating={isCalculatingCharges}
+          isModifying={isModifying}
+        />
+      )}
     </div>
   );
 };

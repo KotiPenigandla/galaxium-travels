@@ -101,6 +101,32 @@ export const cancelBooking = async (
   return response.data;
 };
 
+/**
+ * Calculate modification charges for changing a booking
+ */
+export const calculateModificationCharges = async (
+  bookingId: number,
+  newFlightId: number
+): Promise<any> => {
+  const response = await api.get(
+    `/modify/calculate/${bookingId}/${newFlightId}`
+  );
+  return response.data;
+};
+
+/**
+ * Modify a booking to a different flight
+ */
+export const modifyBooking = async (
+  bookingId: number,
+  newFlightId: number
+): Promise<any> => {
+  const response = await api.post(
+    `/modify/${bookingId}/${newFlightId}`
+  );
+  return response.data;
+};
+
 // ==================== Helper Functions ====================
 
 /**
